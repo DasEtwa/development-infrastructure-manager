@@ -1,0 +1,22 @@
+{
+  "listen": "127.0.0.1:8788",
+  "roles": {
+    "hub": "DIM_A"
+  },
+  "folders": {
+    "app": "C:\\Dev\\App"
+  },
+  "restore": "C:\\Restore",
+  "exclude": [
+    "*.obj"
+  ],
+  "routes": {
+    "B": {
+      "app": {
+        "addr": "127.0.0.2:8790",
+        "auth": "DIM_STORE",
+        "password": "DIM_RESTIC"
+      }
+    }
+  }
+}

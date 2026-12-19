@@ -1,0 +1,56 @@
+<!doctype html><html lang="de"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>DIM · Leitstelle</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#192838;font:15px/1.55 system-ui}aside{background:#102539;color:white;padding:32px 18px;position:fixed;inset:0 auto 0 0;width:230px}b.logo{font-size:23px;letter-spacing:3px;padding:12px}b.logo i{color:#59e2bc}nav{margin:34px 0}button,input,select{font:inherit;border:1px solid #d5dee6;padding:9px 13px;border-radius:8px;background:white;color:inherit;max-width:100%}button{cursor:pointer;font-weight:550;margin:3px 4px 3px 0}button:hover{border-color:#008568;color:#00755c}nav button{display:block;width:100%;text-align:left;background:none;color:#b8cbdc;border:0;padding:12px}nav button:hover,.active{background:#233e52;color:#73e3c4}main{margin-left:230px;padding:5vw;max-width:1450px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}small,label{display:block;color:#63768a}h1{font-size:32px;letter-spacing:-1px;margin:6px 0 24px}h2{font-size:19px;margin:24px 0 10px}article,dialog{background:white;border:1px solid #dce4ec;border-radius:14px;padding:20px;margin-bottom:12px;overflow-wrap:anywhere}dialog{margin:auto;max-width:min(760px,94vw);width:100%;max-height:85vh}dialog::backdrop{background:#10253988}strong{font-size:30px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px}em{color:#98600b;background:#fff2d6;font:600 13px system-ui;padding:5px 10px;border-radius:20px}.ok{background:#def7ee;color:#06674e}.primary{background:#076c5f;color:white;border:0}.primary:hover{color:white;background:#10483f}pre{white-space:pre-wrap;overflow-wrap:anywhere}progress{width:100%;accent-color:#088873}#error{color:#b93c28}label>*{display:block;width:100%}#login{max-width:430px;margin:10vh auto}input{margin:5px 0 12px} @media(max-width:760px){aside{position:static;width:auto;padding:12px}nav{display:flex;overflow:auto;margin:9px 0 0}nav button{white-space:nowrap}main{margin:0}h1{font-size:26px}}
+</style>
+<aside><b class=logo><i>◈</i> DIM</b><nav></nav></aside><main><header><small>DEVELOPMENT INFRASTRUCTURE</small><span id=toolbar></span></header><p id=error role=alert></p><section></section></main>
+<dialog><button style="float:right" id=closeDlg>Schließen</button><div id=content></div></dialog>
+<script>
+const $=s=>document.querySelector(s), E=s=>String(s??'–').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';'), date=t=>t?new Date(t*1000).toLocaleString('de-DE'):'–', gb=n=>(n/1073741824).toFixed(1)+' GiB',badge=(s,ok)=>'<em class="'+(ok?'ok':'')+'">'+E(s)+'</em>',pages=['Overview','Computers','Projects','Backups','GitHub','Activity & Logs','MCP & Permissions','Settings']
+let token='',page=0,nodes={},jobs={},logs=[],seq=0,ghPage=1
+const button=(text,op,id='',cls='')=>'<button class="'+cls+'" data-op="'+op+'" data-id="'+E(id)+'">'+E(text)+'</button>', box=html=>'<article>'+html+'</article>', row=(x,y)=>'<div class=row><div>'+x+'</div><div>'+y+'</div></div>', pretty=x=>'<pre>'+E(JSON.stringify(x,null,2))+'</pre>'
+async function api(op,args={}){let r=await fetch('/api',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,args})});if(!r.ok)throw Error('Aktion fehlgeschlagen. Token, Freigaben und Erreichbarkeit prüfen.');return r.json()}
+function login(){ $('section').innerHTML='<article id=login><small>LOKALER ZUGANG</small><h1>Leitstelle öffnen</h1><form id=auth><label>Zugriffstoken<input type=password required autocomplete=off></label><button class=primary>Verbinden</button></form></article>';$('#auth').onsubmit=e=>{e.preventDefault();token=$('#auth input').value;refresh()}}
+function show(x){$('#content').innerHTML='<h2>Details</h2>'+x;$('dialog').showModal()}
+$('#closeDlg').onclick=()=>$('dialog').close()
+function risk(id){let j=jobs[id],last=logs.find(l=>l.id===id&&['save','start_backup','verify_backup'].includes(l.op)),backup=logs.find(l=>l.id===id&&l.op==='start_backup'),check=logs.find(l=>l.id===id&&l.op==='verify_backup')
+let saved=logs.find(l=>l.id===id&&l.op==='save')
+if(!backup||saved&&backup.run<saved.run)return 'Keine aktuelle Sicherung'
+if(last?.state==='running')return 'Läuft'
+if(backup.state!=='ok'||check&&check.state!=='ok')return 'Fehler prüfen'
+if(Date.now()/1000-backup.time>(j.hours||24)*3600)return 'Überfällig'
+if(!check||check.run<backup.run)return 'Prüfung offen'
+return ''}
+function job(id){let j=jobs[id],r=risk(id),n=nodes[j.source];return box(row('<b>'+E(id)+'</b> '+badge(r||'Geprüft',!r)+'<small>'+E(j.source+' / '+j.project+' → '+j.target)+' · '+(j.hours?'alle '+j.hours+' h':'manuell')+' · '+E(j.repo||'kein GitHub-Link')+'</small>',page===2?button('Git-Status','get_project_status',id)+button('Bearbeiten','edit',id):button('Sichern','start_backup',id,'primary')+button('Prüfen','verify_backup',id)+button('Snapshots','list_snapshots',id))+(r==='Läuft'?'<progress max=1 '+(n?.progress?'value="'+Number(n.progress)+'"':'')+'></progress>':'')+(page===3?button('Initialisieren','init',id)+button('Aufbewahrung · Vorschau','retention',id):''))}
+function activity(l){return box(row('<b>'+E(l.id)+'</b> · '+E(l.op)+'<small>#'+l.run+' · '+date(l.time)+' · '+E(l.actor)+'</small>',badge(l.state,l.state==='ok'))+(l.detail?'<small>'+E(l.detail)+'</small>':''))}
+async function refresh(){let ticket=++seq;try{
+let data=await Promise.all([api('list_computers'),api('list_projects'),api('activity')]);if(ticket!==seq)return;[nodes,jobs,logs]=data
+let ids=Object.keys(jobs),ns=Object.entries(nodes),bad=ids.filter(risk),body='',empty='Noch keine Projekte. Unter Projects einen Auftrag anlegen.'
+$('nav').innerHTML=pages.map((p,i)=>button(p,'page',i,i===page?'active':'')).join('')
+$('#toolbar').innerHTML=button('Aktualisieren','refresh')+button('Abmelden','logout')
+if(page===0){let unassigned=ns.flatMap(([n,v])=>Object.keys(v.folders||{}).filter(p=>!ids.some(i=>jobs[i].source===n&&jobs[i].project===p)).map(p=>n+' / '+p))
+body='<div class=grid>'+[['Online',ns.filter(x=>x[1].online).length+' / '+ns.length],['Projekte',ids.length],['Handlungsbedarf',bad.length+unassigned.length]].map(([k,v])=>box('<small>'+k+'</small><strong>'+v+'</strong>')).join('')+'</div><h2>Sicherung prüfen</h2>'+unassigned.map(x=>box(E(x)+' · Kein Auftrag')).join('')+(bad.map(job).join('')||(!unassigned.length?box(ids.length?'Alle erfassten Aufträge aktuell.':empty):''))+'<h2>Letzte Aktivitäten</h2>'+logs.slice(0,4).map(activity).join('')}
+if(page===1)body=ns.map(([k,v])=>box(row('<b>'+E(k)+'</b> · '+E(v.os),badge(v.online?'Online':'Offline',v.online))+'<small>Letzter Kontakt · '+date(v.seen)+'</small>'+(v.online?'<p>CPU '+Math.round(v.cpu)+' % · RAM '+gb(v.ram)+' / '+gb(v.total)+'</p>'+v.disks.map(d=>E(d.mount)+' · '+gb(d.free)+' frei von '+gb(d.total)+'<progress max=1 value="'+(1-d.free/d.total)+'"></progress>').join('')+pretty({Quellen:v.folders,Ziele:v.stores}):''))).join('')
+if(page===2||page===3)body='<p>'+button('+ Projekt & Auftrag','edit','','primary')+'</p>'+(ids.map(job).join('')||box(empty))
+if(page===4){body='<p>'+button('Zurück','prev')+' Seite '+ghPage+' '+button('Weiter','next')+'</p>';try{body+=(await api('list_repositories',{page:ghPage})).map(x=>box(row('<b>'+E(x.full_name)+'</b> · '+(x.private?'Privat':'Öffentlich')+'<small>Letzter Push · '+E(x.pushed_at)+'</small>',button('Details','get_repository_status',x.full_name)))).join('')}catch{body+=box('GitHub nicht erreichbar. gh auth status auf dem Hub prüfen.')}}
+if(page===5)body=logs.map(activity).join('')||box('Keine Aktivitäten')
+if(page===6)body=box('<b>stdio · dim mcp</b><p>Reader · Inventar, Git und Snapshots lesen</p><p>Operator · zusätzlich sichern und prüfen</p><p>Admin · Aufträge, Initialisierung und Wiederherstellung über die GUI</p>Token über DIM_MCP und Hub-Adresse über DIM_HUB bereitstellen. Rollen lokal in der Hub-Konfiguration ändern.')
+if(page===7)body=box('<b>Lokale Konfiguration</b><p>Rechner und Freigaben in den JSON-Dateien registrieren. Dienste nach Änderungen neu starten.</p><p>Intervall und Aufbewahrung unter Projects bearbeiten. Die Vorschau löscht keine Daten.</p>'+button('Aufträge verwalten','page',2))
+if(ticket===seq){$('section').innerHTML='<h1>'+pages[page]+'</h1>'+body;$('#error').textContent=''}
+}catch(e){$('#error').textContent=e.message}}
+function edit(id){let j=jobs[id]||{},choices=(field)=>nsFlat(field).map(([n,p,path])=>'<option value="'+E(n+'/'+p)+'" '+(n===(field==='folders'?j.source:j.target)&&p===j.project?'selected':'')+'>'+E(n+' · '+p+' · '+path)+'</option>').join('')
+function nsFlat(field){return Object.entries(nodes).flatMap(([n,v])=>Object.entries(v[field]||{}).map(([p,path])=>[n,p,path]))}
+show('<form id=editor><label>Auftrags-ID<input name=id required pattern="[A-Za-z0-9_][A-Za-z0-9_.\\-]*" value="'+E(id)+'"></label><label>Quelle<select required name=src>'+choices('folders')+'</select></label><label>Ziel mit derselben Projektkennung<select required name=dst>'+choices('stores')+'</select></label><label>GitHub · owner/name<input name=repo value="'+E(j.repo||'')+'"></label><label>Intervall in Stunden · 0 manuell<input name=hours type=number min=0 required value="'+(j.hours||0)+'"></label><label>Freiraumreserve in MiB<input name=reserve type=number min=0 required value="'+(j.reserve??256)+'"></label><label>Letzte Snapshots behalten · Vorschau<input name=keep type=number min=1 required value="'+(j.keep||7)+'"></label><button class=primary>Speichern</button></form>')
+$('#editor').onsubmit=async e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target)),[source,project]=f.src.split('/'),[target,p]=f.dst.split('/');if(p!==project)return alert('Projektkennungen stimmen nicht überein');if(!confirm('Auftrag '+f.id+' speichern und vorhandene Konfiguration dieser ID ersetzen?'))return;try{await api('save',{id:f.id,repo:f.repo,source,target,project,reserve:+f.reserve,keep:+f.keep,hours:+f.hours,confirm:true});$('dialog').close();refresh()}catch(e){alert(e.message)}}}
+document.onclick=async e=>{let {op,id}=e.target.dataset;if(!op)return;try{
+if(op==='logout')return location.reload()
+if(op==='page')page=+id
+else if(op==='edit')return edit(id)
+else if(op==='next')ghPage++
+else if(op==='prev')ghPage=Math.max(1,ghPage-1)
+else if(op==='list_snapshots'){let v=await api(op,{id});return show(v.reverse().map(x=>box(E(x.time)+'<small>'+E(x.id)+'</small>'+button('Wiederherstellen','restore',id+'/'+x.id))).join('')||'Keine Snapshots')}
+else if(op==='restore'){let [job,snapshot]=id.split('/'),file=prompt('Datei ab Snapshot-Wurzel, z. B. /src/main.rs. Leer für alles.');if(file===null||!confirm('In neues Verzeichnis auf der Quelle wiederherstellen?'))return;await api(op,{id:job,snapshot,file,confirm:true});$('dialog').close();page=5}
+else if(['init','start_backup','verify_backup'].includes(op)){if(op==='init'&&!confirm('Neues Restic-Repository anlegen?'))return;await api(op,{id,confirm:true});page=5}
+else if(op!=='refresh')return show(pretty(await api(op,{id,repo:id})))
+refresh()}catch(e){alert(e.message)}}
+login();setInterval(()=>{if(token&&page!==4&&!$('dialog').open&&logs.some(l=>l.state==='running'))refresh()},5000)
+</script></html>

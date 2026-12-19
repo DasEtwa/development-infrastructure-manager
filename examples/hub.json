@@ -1,0 +1,18 @@
+{
+  "listen": "127.0.0.1:8787",
+  "roles": {
+    "reader": "DIM_READ",
+    "operator": "DIM_OPERATOR",
+    "admin": "DIM_ADMIN"
+  },
+  "nodes": {
+    "A": {
+      "addr": "127.0.0.1:8788",
+      "token": "DIM_A"
+    },
+    "B": {
+      "addr": "127.0.0.2:8788",
+      "token": "DIM_B"
+    }
+  }
+}

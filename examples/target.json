@@ -1,0 +1,9 @@
+{
+  "listen": "127.0.0.2:8788",
+  "roles": {
+    "hub": "DIM_B"
+  },
+  "stores": {
+    "app": "/srv/dim/store/app"
+  }
+}
